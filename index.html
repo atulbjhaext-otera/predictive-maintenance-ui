@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PredictAI — CNC Milling Machine Failure Predictor</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&family=Source+Sans+3:wght@300;400;500;600&family=Source+Code+Pro:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:      #f5f2ed;
+    --bg2:     #eeeae3;
+    --bg3:     #e6e1d8;
+    --white:   #fdfcfa;
+    --border:  #d4cfc6;
+    --border2: #c2bdb3;
+    --green:   #1a3d2b;
+    --green2:  #245c3e;
+    --green3:  #2e7a52;
+    --accent:  #c8893a;
+    --warn:    #b85c00;
+    --danger:  #9b1c1c;
+    --success: #1a5c35;
+    --text:    #1c1a17;
+    --text2:   #5a5549;
+    --text3:   #9a9389;
+    --serif:   'Playfair Display', Georgia, serif;
+    --sans:    'Source Sans 3', sans-serif;
+    --mono:    'Source Code Pro', monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Header */
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 32px;
+    height: 60px;
+    background: var(--green);
+    border-bottom: 3px solid var(--accent);
+    position: relative;
+    z-index: 10;
+    flex-shrink: 0;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .logo-icon {
+    font-size: 20px;
+    line-height: 1;
+  }
+
+  .logo-text {
+    font-family: var(--serif);
+    font-size: 18px;
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: 0.01em;
+  }
+
+  .logo-text span { color: var(--accent); }
+
+  .header-nav {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+  }
+
+  .nav-item {
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.6);
+  }
+
+  .nav-item.active { color: #fff; border-bottom: 1px solid var(--accent); padding-bottom: 2px; }
+
+  .status-pill {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(255,255,255,0.1);
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 20px;
+    padding: 4px 12px;
+    font-size: 11px;
+    color: rgba(255,255,255,0.8);
+    font-family: var(--mono);
+  }
+
+  .status-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: #4ade80;
+    animation: blink 2s infinite;
+  }
+
+  @keyframes blink {
+    0%,100% { opacity:1; } 50% { opacity:0.3; }
+  }
+
+  /* Layout */
+  .main {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* Sidebar */
+  .sidebar {
+    width: 300px;
+    background: var(--white);
+    border-right: 1px solid var(--border);
+    padding: 24px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    overflow-y: auto;
+    flex-shrink: 0;
+  }
+
+  .sidebar::-webkit-scrollbar { width: 3px; }
+  .sidebar::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+  .sidebar-section-title {
+    font-family: var(--serif);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--green);
+    margin-bottom: 12px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  /* Sensor cards in sidebar */
+  .sensor-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin-bottom: 8px;
+    transition: border-color 0.2s;
+  }
+
+  .sensor-card:last-child { margin-bottom: 0; }
+  .sensor-card:hover { border-color: var(--green3); }
+
+  .sensor-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 4px;
+  }
+
+  .sensor-full-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    line-height: 1.3;
+  }
+
+  .sensor-range-tag {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--white);
+    background: var(--green);
+    border-radius: 4px;
+    padding: 2px 6px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    margin-left: 8px;
+    margin-top: 1px;
+  }
+
+  .sensor-how {
+    font-size: 11px;
+    color: var(--text2);
+    line-height: 1.55;
+    margin-top: 4px;
+  }
+
+  .sensor-how strong { color: var(--green2); font-weight: 600; }
+
+  /* Example buttons */
+  .example-btn {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.18s;
+    margin-bottom: 6px;
+    font-family: var(--sans);
+  }
+
+  .example-btn:last-child { margin-bottom: 0; }
+
+  .example-btn:hover {
+    border-color: var(--green3);
+    background: var(--bg2);
+  }
+
+  .ex-label {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 3px;
+  }
+
+  .ex-normal { color: var(--success); }
+  .ex-warn   { color: var(--warn); }
+  .ex-danger { color: var(--danger); }
+
+  .ex-values {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text2);
+  }
+
+  /* Chat area */
+  .chat-area {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--bg);
+  }
+
+  .messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 32px 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    scroll-behavior: smooth;
+  }
+
+  .messages::-webkit-scrollbar { width: 4px; }
+  .messages::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+  /* Welcome */
+  .welcome {
+    max-width: 640px;
+    margin: 0 auto;
+    text-align: center;
+    padding: 20px 0 10px;
+  }
+
+  .welcome-eyebrow {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 12px;
+  }
+
+  .welcome h2 {
+    font-family: var(--serif);
+    font-size: 28px;
+    font-weight: 600;
+    color: var(--green);
+    line-height: 1.25;
+    margin-bottom: 14px;
+  }
+
+  .welcome p {
+    font-size: 15px;
+    color: var(--text2);
+    line-height: 1.7;
+    margin-bottom: 20px;
+  }
+
+  .welcome-divider {
+    width: 48px;
+    height: 2px;
+    background: var(--accent);
+    margin: 0 auto 20px;
+    border-radius: 1px;
+  }
+
+  .format-row {
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+
+  .format-tag {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 4px 10px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--green2);
+  }
+
+  .welcome-sub {
+    font-size: 12px;
+    color: var(--text3);
+    margin-top: 8px;
+  }
+
+  /* Messages */
+  .msg { display: flex; gap: 12px; }
+  .msg.user { flex-direction: row-reverse; align-self: flex-end; max-width: 70%; }
+  .msg.bot  { align-self: flex-start; max-width: 85%; }
+
+  .msg-avatar {
+    width: 32px; height: 32px;
+    border-radius: 6px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px;
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+
+  .msg.bot .msg-avatar  { background: var(--green); color: #fff; font-size: 13px; }
+  .msg.user .msg-avatar { background: var(--bg3); font-size: 14px; }
+
+  .msg-bubble {
+    padding: 12px 16px;
+    border-radius: 10px;
+    font-size: 14px;
+    line-height: 1.65;
+  }
+
+  .msg.user .msg-bubble {
+    background: var(--green);
+    color: #fff;
+    border-top-right-radius: 3px;
+  }
+
+  .msg.bot .msg-bubble {
+    background: var(--white);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-top-left-radius: 3px;
+  }
+
+  /* Result card */
+  .result-card {
+    margin-top: 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--white);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+  }
+
+  .result-header {
+    padding: 16px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .result-header.normal   { background: #f0faf4; border-bottom: 1px solid #b6e4c8; }
+  .result-header.warning  { background: #fdf5e8; border-bottom: 1px solid #e8c87a; }
+  .result-header.critical { background: #fdf0f0; border-bottom: 1px solid #e8a0a0; }
+
+  .result-status {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .result-icon { font-size: 20px; }
+
+  .result-label {
+    font-family: var(--serif);
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  .result-label.normal   { color: var(--success); }
+  .result-label.warning  { color: var(--warn); }
+  .result-label.critical { color: var(--danger); }
+
+  .prob-pct {
+    font-family: var(--mono);
+    font-size: 28px;
+    font-weight: 700;
+  }
+
+  .prob-pct.normal   { color: var(--success); }
+  .prob-pct.warning  { color: var(--warn); }
+  .prob-pct.critical { color: var(--danger); }
+
+  /* Bar */
+  .prob-bar-wrap {
+    padding: 14px 20px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .prob-bar-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--text3);
+    font-family: var(--mono);
+    margin-bottom: 8px;
+  }
+
+  .prob-bar-track {
+    height: 7px;
+    background: var(--bg3);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .prob-bar-fill {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 1.1s cubic-bezier(0.4,0,0.2,1);
+  }
+
+  .prob-bar-fill.normal   { background: linear-gradient(90deg, #1a5c35, #2ecc71); }
+  .prob-bar-fill.warning  { background: linear-gradient(90deg, #a05000, #f59e0b); }
+  .prob-bar-fill.critical { background: linear-gradient(90deg, #7b1c1c, #ef4444); }
+
+  /* Sensor chips */
+  .sensor-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 1px;
+    background: var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .sensor-chip {
+    background: var(--white);
+    padding: 10px 12px;
+    text-align: center;
+  }
+
+  .sensor-chip-label {
+    font-size: 10px;
+    color: var(--text3);
+    margin-bottom: 4px;
+    line-height: 1.3;
+  }
+
+  .sensor-chip-val {
+    font-family: var(--mono);
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--green);
+  }
+
+  .sensor-chip-unit {
+    font-size: 10px;
+    color: var(--text3);
+    font-family: var(--sans);
+  }
+
+  /* Advice */
+  .advice-block {
+    padding: 14px 20px;
+    font-size: 13px;
+    color: var(--text2);
+    line-height: 1.7;
+    background: var(--white);
+  }
+
+  .advice-block strong { color: var(--text); }
+
+  /* Typing */
+  .typing { display: flex; align-items: center; gap: 5px; padding: 6px 2px; }
+  .typing-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--green3);
+    animation: tdot 1.2s infinite;
+    opacity: 0.5;
+  }
+  .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+  .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes tdot {
+    0%,100% { transform:translateY(0); opacity:0.4; }
+    50% { transform:translateY(-4px); opacity:1; }
+  }
+
+  /* Input area */
+  .input-area {
+    padding: 16px 40px 20px;
+    background: var(--white);
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .input-hint {
+    font-size: 12px;
+    color: var(--text3);
+    margin-bottom: 10px;
+  }
+
+  .input-hint span {
+    color: var(--green2);
+    font-weight: 500;
+  }
+
+  .input-row {
+    display: flex;
+    gap: 10px;
+    align-items: flex-end;
+  }
+
+  .input-box {
+    flex: 1;
+    background: var(--bg);
+    border: 1px solid var(--border2);
+    border-radius: 8px;
+    padding: 11px 16px;
+    color: var(--text);
+    font-size: 14px;
+    font-family: var(--sans);
+    resize: none;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    min-height: 46px;
+    max-height: 110px;
+    line-height: 1.5;
+  }
+
+  .input-box:focus {
+    border-color: var(--green3);
+    box-shadow: 0 0 0 3px rgba(46,122,82,0.1);
+  }
+
+  .input-box::placeholder { color: var(--text3); }
+
+  .send-btn {
+    width: 46px; height: 46px;
+    background: var(--green);
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px;
+    color: #fff;
+    transition: all 0.18s;
+    flex-shrink: 0;
+  }
+
+  .send-btn:hover { background: var(--green2); }
+  .send-btn:active { transform: scale(0.96); }
+  .send-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+  @keyframes fadeUp {
+    from { opacity:0; transform:translateY(10px); }
+    to   { opacity:1; transform:translateY(0); }
+  }
+  .msg { animation: fadeUp 0.25s ease; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">
+    <span class="logo-icon">⚙️</span>
+    <span class="logo-text">Predict<span>AI</span></span>
+  </div>
+  <div class="header-nav">
+    <span class="nav-item active">Failure Analysis</span>
+    <span class="nav-item">AI4I 2020 Dataset</span>
+    <span class="nav-item">Random Forest</span>
+  </div>
+  <div class="status-pill">
+    <div class="status-dot"></div>
+    MODEL ACTIVE
+  </div>
+</div>
+
+<div class="main">
+
+  <!-- Sidebar -->
+  <div class="sidebar">
+
+    <div>
+      <div class="sidebar-section-title">Sensor Guide — What to measure & how</div>
+
+      <div class="sensor-card">
+        <div class="sensor-card-top">
+          <div class="sensor-full-name">Air Temperature</div>
+          <div class="sensor-range-tag">295–310 K</div>
+        </div>
+        <div class="sensor-how">The ambient temperature of the air surrounding the machine. <strong>How to measure:</strong> Use a digital thermometer or ambient temperature sensor placed near the machine enclosure. Convert °C to Kelvin: K = °C + 273.15</div>
+      </div>
+
+      <div class="sensor-card">
+        <div class="sensor-card-top">
+          <div class="sensor-full-name">Process Temperature</div>
+          <div class="sensor-range-tag">305–320 K</div>
+        </div>
+        <div class="sensor-how">Temperature at the cutting zone or machining area during operation. <strong>How to measure:</strong> Use a thermocouple or infrared thermal sensor mounted near the spindle or cutting tool. Should always be higher than air temperature.</div>
+      </div>
+
+      <div class="sensor-card">
+        <div class="sensor-card-top">
+          <div class="sensor-full-name">Rotational Speed (RPM)</div>
+          <div class="sensor-range-tag">1200–1800</div>
+        </div>
+        <div class="sensor-how">The spindle speed — how fast the cutting tool rotates per minute. <strong>How to measure:</strong> Read directly from the CNC control panel display or use a tachometer sensor on the spindle motor shaft.</div>
+      </div>
+
+      <div class="sensor-card">
+        <div class="sensor-card-top">
+          <div class="sensor-full-name">Torque</div>
+          <div class="sensor-range-tag">25–75 Nm</div>
+        </div>
+        <div class="sensor-how">The rotational force the spindle motor exerts during cutting. <strong>How to measure:</strong> Most CNC controllers report torque as a percentage of rated load — multiply by rated torque (Nm) to get the actual value. Higher torque under the same conditions = tool wear or harder material.</div>
+      </div>
+
+      <div class="sensor-card">
+        <div class="sensor-card-top">
+          <div class="sensor-full-name">Tool Wear</div>
+          <div class="sensor-range-tag">0–250 min</div>
+        </div>
+        <div class="sensor-how">Cumulative time (in minutes) the current cutting tool has been in active use since last replacement. <strong>How to measure:</strong> Track from the machine's runtime counter or your maintenance log. Reset to 0 each time the tool is replaced. Above 200 min is high-risk territory.</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="sidebar-section-title">Quick Examples</div>
+      <button class="example-btn" onclick="loadExample('normal')">
+        <div class="ex-label ex-normal">🟢 Normal Operation</div>
+        <div class="ex-values">300, 312, 1500, 40, 100</div>
+      </button>
+      <button class="example-btn" onclick="loadExample('warning')">
+        <div class="ex-label ex-warn">🟡 Early Warning</div>
+        <div class="ex-values">305, 318, 1300, 58, 190</div>
+      </button>
+      <button class="example-btn" onclick="loadExample('critical')">
+        <div class="ex-label ex-danger">🔴 Critical — Likely Failure</div>
+        <div class="ex-values">308, 325, 1150, 72, 250</div>
+      </button>
+    </div>
+
+  </div>
+
+  <!-- Chat -->
+  <div class="chat-area">
+    <div class="messages" id="messages">
+      <div class="welcome">
+        <div class="welcome-eyebrow">AI-Powered Predictive Maintenance</div>
+        <h2>CNC Milling Machine<br>Failure Risk Analyser</h2>
+        <div class="welcome-divider"></div>
+        <p>Enter the 5 live sensor readings from your <strong>CNC Milling Machine</strong> and the system will instantly tell you the probability of a mechanical failure — powered by a Random Forest model trained on the AI4I 2020 industrial dataset.</p>
+        <div class="format-row">
+          <span class="format-tag">Air Temp (K)</span>
+          <span class="format-tag">Process Temp (K)</span>
+          <span class="format-tag">RPM</span>
+          <span class="format-tag">Torque (Nm)</span>
+          <span class="format-tag">Tool Wear (min)</span>
+        </div>
+        <div class="welcome-sub">Enter values separated by commas — or click an example in the sidebar</div>
+      </div>
+    </div>
+
+    <div class="input-area">
+      <div class="input-hint">Enter: <span>Air Temperature, Process Temperature, RPM, Torque, Tool Wear</span> — separated by commas</div>
+      <div class="input-row">
+        <textarea
+          class="input-box"
+          id="userInput"
+          placeholder="e.g.  300, 312, 1500, 40, 100"
+          rows="1"
+          onkeydown="handleKey(event)"
+          oninput="autoResize(this)"
+        ></textarea>
+        <button class="send-btn" id="sendBtn" onclick="sendMessage()">➤</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  const API_URL = 'https://considerate-spontaneity-production.up.railway.app/predict';
+
+  async function predictFailure(air_temp, process_temp, rpm, torque, tool_wear) {
+    const response = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ air_temp, process_temp, rpm, torque, tool_wear })
+    });
+    if (!response.ok) throw new Error('API error: ' + response.status);
+    const data = await response.json();
+    return data.probability;
+  }
+
+  function getLevel(prob) {
+    if (prob < 0.30) return 'normal';
+    if (prob < 0.65) return 'warning';
+    return 'critical';
+  }
+
+  function getAdvice(level, vals) {
+    const { air_temp, process_temp, rpm, torque, tool_wear } = vals;
+    const issues = [];
+
+    if (tool_wear > 200)      issues.push(`Tool Wear is critical at <strong>${tool_wear} min</strong> — replace cutting tool immediately`);
+    else if (tool_wear > 150) issues.push(`Tool Wear is elevated at <strong>${tool_wear} min</strong> — schedule tool replacement within the next shift`);
+
+    if (torque > 60) issues.push(`Torque is high at <strong>${torque} Nm</strong> — check for mechanical resistance, chip buildup, or spindle overload`);
+    if (rpm < 1300)  issues.push(`Rotational Speed is low at <strong>${rpm} RPM</strong> — inspect motor drive or spindle bearing`);
+    const tdiff = process_temp - air_temp;
+    if (tdiff > 13)  issues.push(`Temperature differential is <strong>${tdiff.toFixed(1)} K</strong> — check cutting fluid supply and cooling system`);
+
+    if (level === 'normal') {
+      return `✅ All CNC Milling Machine sensor readings are within normal operating range. ${issues.length ? 'Minor note: ' + issues[0] + '.' : 'No immediate action required — continue standard monitoring protocol.'} Recommended next inspection: <strong>72 hours</strong>.`;
+    }
+    if (level === 'warning') {
+      return `⚠️ <strong>Maintenance recommended within 24 hours.</strong> ${issues.length ? 'Key concerns: ' + issues.join('; ') + '.' : 'Multiple sensors are approaching operational limits.'} Run a full spindle diagnostic and schedule a maintenance window before the next production shift.`;
+    }
+    return `🚨 <strong>Immediate inspection required.</strong> ${issues.length ? 'Critical issues detected: ' + issues.join('; ') + '.' : 'Multiple sensors exceed safe operational thresholds.'} Consider stopping the machine. Alert your maintenance engineer now and log this event in your CMMS.`;
+  }
+
+  function parseInput(text) {
+    const nums = text.match(/-?\d+(\.\d+)?/g);
+    if (!nums || nums.length < 5) return null;
+    const [air_temp, process_temp, rpm, torque, tool_wear] = nums.map(Number);
+
+    if (air_temp < 250 || air_temp > 400)        return { error: 'Air Temperature should be between 250 and 400 K' };
+    if (process_temp < 250 || process_temp > 400) return { error: 'Process Temperature should be between 250 and 400 K' };
+    if (rpm < 0 || rpm > 5000)                    return { error: 'Rotational Speed (RPM) should be between 0 and 5000' };
+    if (torque < 0 || torque > 200)               return { error: 'Torque should be between 0 and 200 Nm' };
+    if (tool_wear < 0 || tool_wear > 300)         return { error: 'Tool Wear should be between 0 and 300 minutes' };
+
+    return { air_temp, process_temp, rpm, torque, tool_wear };
+  }
+
+  function buildResultHTML(vals, prob) {
+    const level  = getLevel(prob);
+    const pct    = Math.round(prob * 100);
+    const advice = getAdvice(level, vals);
+    const icons  = { normal: '🟢', warning: '🟡', critical: '🔴' };
+    const labels = { normal: 'Normal Operation', warning: 'Early Warning', critical: 'Failure Likely' };
+    const { air_temp, process_temp, rpm, torque, tool_wear } = vals;
+
+    return `
+      Here is the failure risk analysis for your CNC Milling Machine:
+      <div class="result-card">
+        <div class="result-header ${level}">
+          <div class="result-status">
+            <span class="result-icon">${icons[level]}</span>
+            <span class="result-label ${level}">${labels[level]}</span>
+          </div>
+          <div class="prob-pct ${level}">${pct}%</div>
+        </div>
+        <div class="prob-bar-wrap">
+          <div class="prob-bar-labels">
+            <span>Failure Probability</span>
+            <span>${pct}%</span>
+          </div>
+          <div class="prob-bar-track">
+            <div class="prob-bar-fill ${level}" style="width:0%" id="bar-${Date.now()}"></div>
+          </div>
+        </div>
+        <div class="sensor-grid">
+          <div class="sensor-chip">
+            <div class="sensor-chip-label">Air Temperature</div>
+            <div class="sensor-chip-val">${air_temp} <span class="sensor-chip-unit">K</span></div>
+          </div>
+          <div class="sensor-chip">
+            <div class="sensor-chip-label">Process Temperature</div>
+            <div class="sensor-chip-val">${process_temp} <span class="sensor-chip-unit">K</span></div>
+          </div>
+          <div class="sensor-chip">
+            <div class="sensor-chip-label">Rotational Speed</div>
+            <div class="sensor-chip-val">${rpm} <span class="sensor-chip-unit">RPM</span></div>
+          </div>
+          <div class="sensor-chip">
+            <div class="sensor-chip-label">Torque</div>
+            <div class="sensor-chip-val">${torque} <span class="sensor-chip-unit">Nm</span></div>
+          </div>
+          <div class="sensor-chip">
+            <div class="sensor-chip-label">Tool Wear</div>
+            <div class="sensor-chip-val">${tool_wear} <span class="sensor-chip-unit">min</span></div>
+          </div>
+        </div>
+        <div class="advice-block">${advice}</div>
+      </div>
+    `;
+  }
+
+  function appendMsg(role, content) {
+    const container = document.getElementById('messages');
+    const welcome = container.querySelector('.welcome');
+    if (welcome) welcome.remove();
+    const div = document.createElement('div');
+    div.className = `msg ${role}`;
+    div.innerHTML = `
+      <div class="msg-avatar">${role === 'user' ? '👤' : '⚙'}</div>
+      <div class="msg-bubble">${content}</div>
+    `;
+    container.appendChild(div);
+    container.scrollTop = container.scrollHeight;
+    return div;
+  }
+
+  function appendTyping() {
+    const container = document.getElementById('messages');
+    const div = document.createElement('div');
+    div.className = 'msg bot';
+    div.id = 'typing-indicator';
+    div.innerHTML = `
+      <div class="msg-avatar">⚙</div>
+      <div class="msg-bubble">
+        <div class="typing">
+          <div class="typing-dot"></div>
+          <div class="typing-dot"></div>
+          <div class="typing-dot"></div>
+        </div>
+      </div>`;
+    container.appendChild(div);
+    container.scrollTop = container.scrollHeight;
+  }
+
+  function removeTyping() {
+    const t = document.getElementById('typing-indicator');
+    if (t) t.remove();
+  }
+
+  async function sendMessage() {
+    const input = document.getElementById('userInput');
+    const text  = input.value.trim();
+    if (!text) return;
+    input.value = '';
+    autoResize(input);
+    document.getElementById('sendBtn').disabled = true;
+    appendMsg('user', text.replace(/</g, '&lt;'));
+    appendTyping();
+
+    const parsed = parseInput(text);
+    if (!parsed) {
+      removeTyping();
+      appendMsg('bot', `I need exactly <strong>5 sensor values</strong> separated by commas.<br><br>
+        <strong>Format:</strong> Air Temperature, Process Temperature, RPM, Torque, Tool Wear<br>
+        <strong>Example:</strong> <code style="background:var(--bg2);padding:2px 7px;border-radius:4px;font-family:var(--mono);font-size:12px">300, 312, 1500, 40, 100</code><br><br>
+        Refer to the <strong>Sensor Guide</strong> in the left panel to understand what each value means and how to measure it.`);
+    } else if (parsed.error) {
+      removeTyping();
+      appendMsg('bot', `⚠️ Value out of range: <strong>${parsed.error}</strong>. Please verify your sensor reading and try again.`);
+    } else {
+      try {
+        const prob = await predictFailure(parsed.air_temp, parsed.process_temp, parsed.rpm, parsed.torque, parsed.tool_wear);
+        removeTyping();
+        const html = buildResultHTML(parsed, prob);
+        const msgDiv = appendMsg('bot', html);
+        setTimeout(() => {
+          const bar = msgDiv.querySelector('.prob-bar-fill');
+          if (bar) bar.style.width = Math.round(prob * 100) + '%';
+        }, 80);
+      } catch (err) {
+        removeTyping();
+        appendMsg('bot', `🔴 <strong>Could not reach the model API.</strong><br><br>
+          Error: <code style="background:var(--bg2);padding:2px 7px;border-radius:4px;font-size:12px;color:var(--danger)">${err.message}</code><br><br>
+          Please verify that the Railway deployment is active at <code style="font-size:12px">considerate-spontaneity-production.up.railway.app/health</code>`);
+      }
+    }
+    document.getElementById('sendBtn').disabled = false;
+    input.focus();
+  }
+
+  function handleKey(e) {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+  }
+
+  function autoResize(el) {
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight, 110) + 'px';
+  }
+
+  function loadExample(type) {
+    const examples = {
+      normal:   '300, 312, 1500, 40, 100',
+      warning:  '305, 318, 1300, 58, 190',
+      critical: '308, 325, 1150, 72, 250'
+    };
+    const input = document.getElementById('userInput');
+    input.value = examples[type];
+    autoResize(input);
+    input.focus();
+  }
+</script>
+</body>
+</html>
